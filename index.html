@@ -741,7 +741,7 @@ function initSV(v){
 }
 function clue(q,small,live){
   const v=!small&&svOf(q);
-  if(v)return `<iframe class="sv" src="${svURL(v[0],v[1],v[2]??0,0,v[3]||0)}" referrerpolicy="no-referrer-when-downgrade" tabindex="-1"></iframe>${live?`<div class="svblur${q.c=='mark'?' low':''}"></div><div class="svctl" id="svctl" title="${L('Ziehen zum Umsehen, Mausrad zum Zoomen','Drag to look around, scroll to zoom')}"></div><div class="svbtn"><button id="svin" aria-label="${L('Hineinzoomen','Zoom in')}">+</button><button id="svout" aria-label="${L('Herauszoomen','Zoom out')}">−</button><button id="svhome" aria-label="${L('Zurück zur Startansicht','Reset view')}" title="${L('Zurück zur Startansicht','Reset view')}">⟲</button></div>`:''}`;
+  if(v)return `<iframe class="sv" src="${svURL(v[0],v[1],v[2]??0,0,v[3]||0)}" referrerpolicy="no-referrer-when-downgrade" tabindex="-1"></iframe>${live?`<div class="svblur${q.c=='mark'?' low':q.c=='boll'?' low':''}"></div><div class="svctl" id="svctl" title="${L('Ziehen zum Umsehen, Mausrad zum Zoomen','Drag to look around, scroll to zoom')}"></div><div class="svbtn"><button id="svin" aria-label="${L('Hineinzoomen','Zoom in')}">+</button><button id="svout" aria-label="${L('Herauszoomen','Zoom out')}">−</button><button id="svhome" aria-label="${L('Zurück zur Startansicht','Reset view')}" title="${L('Zurück zur Startansicht','Reset view')}">⟲</button></div>`:''}`;
   if(q.skq)return `<div class="skq">${SKETCH('boll',q.a[0])}</div>`;
   const p=phOf(q);
   if(p)return `<img src="${p.f}" alt="${L('Foto zum Hinweis','Clue photo')}" loading="lazy">`;
