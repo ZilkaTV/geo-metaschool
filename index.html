@@ -171,6 +171,7 @@ circle.dot{fill:rgba(255,255,255,.55);stroke:#7a7a7a;stroke-width:1;vector-effec
 <script src="lib/d3.min.js"></script>
 <script src="lib/topojson.min.js"></script>
 <script src="boll.js?v=4"></script>
+<script src="spots.js?v=1"></script>
 <script src="sv.js"></script>
 <script>
 {
@@ -702,7 +703,8 @@ for(let i=Q.length-1;i>=0;i--)if(!['flag','tld','boll'].includes(Q[i].c)&&!phOf(
 /* Poller: nur Orte, an denen ein Poller geprüft sichtbar ist (BOLLOK); allgemeine Orte ohne Poller fliegen raus */
 {const B=window.BOLLSV||{};Object.keys(B).forEach(k=>SVD['boll-'+k]=B[k]);for(let i=Q.length-1;i>=0;i--){const q=Q[i];if(q.c!='boll')continue;if(q.id.includes('~')){Q.splice(i,1);continue}if(q.gen&&ALLQ.some(x=>x.c=='boll'&&!x.gen&&x.a[0]!=q.a[0]&&x.also.includes(q.a[0]))){Q.splice(i,1);continue}if(phOf(q)||(LIVE&&B[q.id.slice(5)]))continue;q.svOff=true;q.skq=true}}
 /* Kennzeichen, Masten, Schilder, Markierungen: Fragen, die nur einen beliebigen Street-View-Ort zeigen, wandern nach „Land raten“. Ihre Texte bleiben im Lexikon. */
-var LEXX=[];for(let i=Q.length-1;i>=0;i--){const q=Q[i];if(!['plate','pole','sign','mark','place'].includes(q.c)||!svOf(q))continue;Q.splice(i,1);if(!q.gen)LEXX.push(q);const id=q.gen?q.id.replace(/^\w+-/,'guess-'):'guess-'+q.id;SVD[id]=SVD[q.id];Q.push({c:'guess',a:q.a.slice(),s:{},t:'',w:L(`Darauf kannst du im Bild achten:`,`Look out for this in the picture:`)+metasOf(q.a[0],'road'),sim:[],also:q.a.slice(),q:CAT.guess[1],gen:1,extra:1,id:id,ph:''})}
+{const P=window.SPOTS||{};for(const q of Q)if(!q.gen&&P[q.c+'-'+q.a[0]]&&['plate','pole','sign','mark'].includes(q.c)){SVD[q.id]=P[q.c+'-'+q.a[0]];q.spot=1;q.svOff=false}}
+var LEXX=[];for(let i=Q.length-1;i>=0;i--){const q=Q[i];if(!['plate','pole','sign','mark','place'].includes(q.c)||!svOf(q)||q.spot)continue;Q.splice(i,1);if(!q.gen)LEXX.push(q);const id=q.gen?q.id.replace(/^\w+-/,'guess-'):'guess-'+q.id;SVD[id]=SVD[q.id];Q.push({c:'guess',a:q.a.slice(),s:{},t:'',w:L(`Darauf kannst du im Bild achten:`,`Look out for this in the picture:`)+metasOf(q.a[0],'road'),sim:[],also:q.a.slice(),q:CAT.guess[1],gen:1,extra:1,id:id,ph:''})}
 {const seen={};for(const q of Q)if(q.c=='guess'){seen[q.id]=(seen[q.id]||0)+1;if(seen[q.id]>1){const n=q.id+'-'+seen[q.id];SVD[n]=SVD[q.id];q.id=n}}}
 /* Jedes Foto und jedes Land nur einmal pro Thema */
 {const seen=new Set();for(let i=0;i<Q.length;i++){const q=Q[i],p=phOf(q),k1=q.c+'|'+(p?p.f:''),k2=q.c+'#'+q.a[0];if((p&&seen.has(k1))||(!q.extra&&seen.has(k2))){Q.splice(i--,1);continue}if(p)seen.add(k1);seen.add(k2)}}
@@ -745,7 +747,7 @@ function initSV(v){
 }
 function clue(q,small,live){
   const v=!small&&svOf(q);
-  if(v)return `<iframe class="sv" src="${svURL(v[0],v[1],v[2]??0,0,v[3]||0)}" referrerpolicy="no-referrer-when-downgrade" tabindex="-1"></iframe>${live?`${q.c=='boll'&&typeof v[4]=='number'?`<div class="svblur" style="right:${Math.round((1-v[4]+.07)*100)}%"></div><div class="svblur" style="left:${Math.round((v[4]+.07)*100)}%"></div>`:`<div class="svblur${q.c=='mark'||q.c=='boll'?' low':''}"></div>`}<div class="svctl" id="svctl" title="${L('Ziehen zum Umsehen, Mausrad zum Zoomen','Drag to look around, scroll to zoom')}"></div><div class="svbtn"><button id="svin" aria-label="${L('Hineinzoomen','Zoom in')}">+</button><button id="svout" aria-label="${L('Herauszoomen','Zoom out')}">−</button><button id="svhome" aria-label="${L('Zurück zur Startansicht','Reset view')}" title="${L('Zurück zur Startansicht','Reset view')}">⟲</button></div>`:''}`;
+  if(v)return `<iframe class="sv" src="${svURL(v[0],v[1],v[2]??0,0,v[3]||0)}" referrerpolicy="no-referrer-when-downgrade" tabindex="-1"></iframe>${live?`${q.c=='boll'&&typeof v[4]=='number'?`<div class="svblur" style="right:${Math.round((1-v[4]+.07)*100)}%"></div><div class="svblur" style="left:${Math.round((v[4]+.07)*100)}%"></div>`:`<div class="svblur${q.c=='boll'||q.c=='pole'?' low':''}"></div>`}<div class="svctl" id="svctl" title="${L('Ziehen zum Umsehen, Mausrad zum Zoomen','Drag to look around, scroll to zoom')}"></div><div class="svbtn"><button id="svin" aria-label="${L('Hineinzoomen','Zoom in')}">+</button><button id="svout" aria-label="${L('Herauszoomen','Zoom out')}">−</button><button id="svhome" aria-label="${L('Zurück zur Startansicht','Reset view')}" title="${L('Zurück zur Startansicht','Reset view')}">⟲</button></div>`:''}`;
   if(q.skq)return `<div class="skq">${SKETCH('boll',q.a[0])}</div>`;
   const p=phOf(q);
   if(p)return `<img src="${p.f}" alt="${L('Foto zum Hinweis','Clue photo')}" loading="lazy">`;
