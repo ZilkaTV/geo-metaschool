@@ -69,7 +69,7 @@ a{color:inherit}
 .fig.svload::after{content:"";position:absolute;right:14px;top:14px;width:22px;height:22px;border-radius:50%;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;z-index:4;animation:svspin .8s linear infinite;pointer-events:none}
 @keyframes svspin{to{transform:rotate(360deg)}}
 .svblur{position:absolute;left:0;right:0;bottom:34px;height:40%;z-index:1;pointer-events:none;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);-webkit-mask-image:linear-gradient(to bottom,transparent,#000 30%);mask-image:linear-gradient(to bottom,transparent,#000 30%)}
-.svblur.low{height:24%;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.svblur.bl{left:42%}.svblur.br{right:42%}.svblur.low{height:24%;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .svctl{position:absolute;inset:0;z-index:2;cursor:grab;touch-action:none}.svctl.drag{cursor:grabbing}
 .svbtn{position:absolute;left:10px;top:10px;z-index:3;display:grid;gap:5px}
 .svbtn button{width:36px;height:36px;border-radius:8px;border:0;background:rgba(20,28,40,.82);color:#fff;font-weight:700;font-size:19px;cursor:pointer}
@@ -741,7 +741,7 @@ function initSV(v){
 }
 function clue(q,small,live){
   const v=!small&&svOf(q);
-  if(v)return `<iframe class="sv" src="${svURL(v[0],v[1],v[2]??0,0,v[3]||0)}" referrerpolicy="no-referrer-when-downgrade" tabindex="-1"></iframe>${live?`<div class="svblur${q.c=='mark'?' low':q.c=='boll'?' low':''}"></div><div class="svctl" id="svctl" title="${L('Ziehen zum Umsehen, Mausrad zum Zoomen','Drag to look around, scroll to zoom')}"></div><div class="svbtn"><button id="svin" aria-label="${L('Hineinzoomen','Zoom in')}">+</button><button id="svout" aria-label="${L('Herauszoomen','Zoom out')}">−</button><button id="svhome" aria-label="${L('Zurück zur Startansicht','Reset view')}" title="${L('Zurück zur Startansicht','Reset view')}">⟲</button></div>`:''}`;
+  if(v)return `<iframe class="sv" src="${svURL(v[0],v[1],v[2]??0,0,v[3]||0)}" referrerpolicy="no-referrer-when-downgrade" tabindex="-1"></iframe>${live?`<div class="svblur${q.c=='mark'?' low':q.c=='boll'?(v[4]=='L'?' bl':v[4]=='R'?' br':' low'):''}"></div><div class="svctl" id="svctl" title="${L('Ziehen zum Umsehen, Mausrad zum Zoomen','Drag to look around, scroll to zoom')}"></div><div class="svbtn"><button id="svin" aria-label="${L('Hineinzoomen','Zoom in')}">+</button><button id="svout" aria-label="${L('Herauszoomen','Zoom out')}">−</button><button id="svhome" aria-label="${L('Zurück zur Startansicht','Reset view')}" title="${L('Zurück zur Startansicht','Reset view')}">⟲</button></div>`:''}`;
   if(q.skq)return `<div class="skq">${SKETCH('boll',q.a[0])}</div>`;
   const p=phOf(q);
   if(p)return `<img src="${p.f}" alt="${L('Foto zum Hinweis','Clue photo')}" loading="lazy">`;
