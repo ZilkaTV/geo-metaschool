@@ -157,7 +157,7 @@ circle.dot{fill:rgba(255,255,255,.55);stroke:#7a7a7a;stroke-width:1;vector-effec
 </head>
 <body>
 <header class="top"><div class="in">
-  <div><h1>Geo Metaschool</h1><p>GeoGuessr-Metas pauken wie für die Theorieprüfung: Hinweis ansehen, Land auf der Karte antippen, Begründung lesen.</p></div>
+  <div><h1>Geo Metaschool</h1></div>
   <div class="stat"><b id="tot">0 %</b><span>aller Fragen sicher gelernt</span></div>
   <div class="lng" role="group" aria-label="Sprache / Language"><button data-lang="de">DE</button><button data-lang="en">EN</button></div>
 </div></header>
@@ -916,7 +916,7 @@ document.addEventListener('keydown',e=>{
   else if(S.done&&document.activeElement&&document.activeElement.id!='nextb'){e.preventDefault();next()}
 });
 document.querySelectorAll('.lng button').forEach(b=>b.classList.toggle('on',b.dataset.lang==LANG));
-if(LANG=='en'){document.documentElement.lang='en';document.querySelector('.top p').textContent='Learn GeoGuessr metas like for a driving theory test: look at the clue, pick the country on the map, read the explanation.';document.querySelector('.stat span').textContent='of all questions learned';document.querySelectorAll('.back').forEach(b=>b.textContent='← All topics')}
+if(LANG=='en'){document.documentElement.lang='en';document.querySelector('.stat span').textContent='of all questions learned';document.querySelectorAll('.back').forEach(b=>b.textContent='← All topics')}
 renderSide();renderLex();view('home');
 const mapReady=fetch('world.json').then(r=>r.json()).then(w=>{buildMap(w)}).catch(()=>{$('quiz').innerHTML='<p>'+L('Die Weltkarte konnte nicht geladen werden. Bitte Seite neu laden.','The world map could not be loaded. Please reload the page.')+'</p>'});
 }
