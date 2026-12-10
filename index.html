@@ -686,10 +686,12 @@ const SVD=window.SV||{};
 const svOf=q=>LIVE&&!q.svOff?(SVD[q.id]||null):null;
 /* Nur Fragen mit echtem Foto (oder echter Flagge) kommen ins Quiz; alle Texte bleiben für Erklärungen erhalten */
 const ALLQ=Q.slice();
+/* Genau eine richtige Antwort: das Land, in dem das Bild entstanden ist (erstes Land). Länder mit gleichem Merkmal gelten als „ähnlich“. */
+ALLQ.forEach(q=>{q.also=q.a.slice();if(q.a.length>1){q.sim=[...new Set(q.a.slice(1).concat(q.sim))];q.a=[q.a[0]]}});
 /* Sprache & Schrift steckt jetzt im Thema Schilder & Sprache (die Texte bleiben in den Erklärungen) */
 for(let i=Q.length-1;i>=0;i--)if(Q[i].c=='lang')Q.splice(i,1);
 const VISC=['sign','lang','boll','pole','mark','plate'];
-const metasOf=(a,c)=>{const all=ALLQ.filter(x=>!x.gen&&(x.t||x.w)&&VISC.includes(x.c)&&x.a.includes(a));const li=x=>`<li><b>${CAT[x.c][0]}:</b> ${x.t||x.w}</li>`;
+const metasOf=(a,c)=>{const all=ALLQ.filter(x=>!x.gen&&(x.t||x.w)&&VISC.includes(x.c)&&x.also.includes(a));const li=x=>`<li><b>${CAT[x.c][0]}:</b> ${x.t||x.w}</li>`;
   const prim=c&&c!='road'?(c=='sign'?['sign','lang']:[c]):VISC;
   const p=[...new Set(all.filter(x=>prim.includes(x.c)).sort((x,y)=>prim.indexOf(x.c)-prim.indexOf(y.c)).map(li))],o=[...new Set(all.filter(x=>!prim.includes(x.c)).map(li))];
   const side=`<li><b>${L('Fahrseite','Driving side')}:</b> ${COV[a].side=='L'?L('Linksverkehr','Left-hand traffic'):L('Rechtsverkehr','Right-hand traffic')}</li>`;
@@ -754,9 +756,146 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(ST))}catch(e){}};
 const sh=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const $=id=>document.getElementById(id);
 /* Vergleichsbild: wie sieht das Thema in Land a aus? (live: Street-View-Ort, sonst freies Foto) */
+/* ---------- Skizzen für die Lösung: eigene Zeichnungen nach den Beschreibungen (Poller vorne/hinten, Masten, Kennzeichen) ---------- */
+const SKETCH=(()=>{
+  let cid=0;
+  const BG=`<rect width="320" height="180" fill="#d9ecf7"/><rect y="150" width="320" height="30" fill="#93c072"/>`;
+  const lab=(x,t)=>`<text x="${x}" y="172" text-anchor="middle" font-family="Barlow,sans-serif" font-size="13" font-weight="700" fill="#1d3b1d">${t}</text>`;
+  /* Bauteile, relativ zum Pfosten (l,t,w,h) */
+  const rr=(x0,y0,x1,y1,c,rx)=>(l,t,w,h)=>`<rect x="${l+w*x0}" y="${t+h*y0}" width="${w*(x1-x0)}" height="${h*(y1-y0)}" rx="${rx||1}" fill="${c}"/>`;
+  const band=(y0,y1,c)=>rr(0,y0,1,y1,c,0);
+  const slant=(y0,y1,d,c)=>(l,t,w,h)=>`<polygon points="${l},${t+h*(y0+d)} ${l+w},${t+h*y0} ${l+w},${t+h*y1} ${l},${t+h*(y1+d)}" fill="${c}"/>`;
+  const dot=(cx,cy,r,c)=>(l,t,w,h)=>`<circle cx="${l+w*cx}" cy="${t+h*cy}" r="${w*r}" fill="${c}"/>`;
+  const stripes=(n,c1,c2,y0=0,y1=1)=>(l,t,w,h)=>{let s='';const d=(y1-y0)/n;for(let i=0;i<n;i++)s+=`<rect x="${l}" y="${t+h*(y0+i*d)}" width="${w}" height="${h*d+.5}" fill="${i%2?c2:c1}"/>`;return s};
+  const diag=(y0,y1,c,n,th)=>(l,t,w,h)=>{let s='';const d=(y1-y0)/n;for(let i=0;i<n;i+=2){const a=t+h*(y0+i*d);s+=`<polygon points="${l},${a+w*.5} ${l+w},${a} ${l+w},${a+h*d*th} ${l},${a+w*.5+h*d*th}" fill="${c}"/>`}return s};
+  const chev=(n,c,y0,y1)=>(l,t,w,h)=>{let s='';const d=(y1-y0)/n;for(let i=0;i<n;i++){const a=t+h*(y0+i*d);s+=`<polyline points="${l},${a+d*h*.9} ${l+w/2},${a+d*h*.3} ${l+w},${a+d*h*.9}" fill="none" stroke="${c}" stroke-width="${d*h*.35}"/>`}return s};
+  const txt=(s,y,c)=>(l,t,w,h)=>`<text x="${l+w/2}" y="${t+h*y}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="9" font-weight="700" fill="${c||'#222'}">${s}</text>`;
+  function post(x,o,parts){
+    const w=o.w||22,h=o.h||108,l=x-w/2,t=150-h,id='skc'+(++cid);
+    const top=o.top||'flat';
+    const d=top=='slant'?`M${l} ${t+8}L${l+w} ${t}V150H${l}Z`:top=='round'?`M${l} 150V${t+w/2}A${w/2} ${w/2} 0 0 1 ${l+w} ${t+w/2}V150Z`:`M${l} 150V${t+3}Q${l} ${t} ${l+3} ${t}H${l+w-3}Q${l+w} ${t} ${l+w} ${t+3}V150Z`;
+    let s=`<ellipse cx="${x+6}" cy="150" rx="${w*.9}" ry="4" fill="#000" opacity=".22"/>`;
+    if(o.wedge)s+=`<polygon points="${l+w},${top=='slant'?t:t+2} ${l+w+8},${t+6} ${l+w+8},150 ${l+w},150" fill="#cfcfc8" stroke="#555" stroke-width="1"/>`;
+    s+=`<clipPath id="${id}"><path d="${d}"/></clipPath><path d="${d}" fill="${o.body||'#f5f5f0'}"/><g clip-path="url(#${id})">${parts.map(p=>p(l,t,w,h)).join('')}${o.round?`<rect x="${l+w*.72}" y="${t}" width="${w*.28}" height="${h}" fill="#000" opacity=".12"/>`:''}</g>`;
+    if(o.cap)s+=`<path d="M${l-4} ${t+10}Q${x} ${t-10} ${l+w+4} ${t+10}Z" fill="${o.cap}"/>`;
+    return s+`<path d="${d}" fill="none" stroke="#555" stroke-width="1"/>`;
+  }
+  const R='#d81e1e',K='#111',Wt='#fff',G='#9aa0a6',O='#ff8a00',Y='#f2c200';
+  const hr={f:[band(.06,.3,K),rr(.25,.1,.75,.26,R)],b:[band(.06,.3,K),rr(.25,.1,.75,.26,Wt)]};
+  const B={HR:hr,HU:hr,BG:hr,MK:hr,
+    UA:{f:[band(.06,.3,K),rr(.1,.1,.9,.26,R)],b:[band(.06,.3,K),rr(.25,.1,.75,.26,Wt)]},
+    RS:{f:[band(.06,.3,K),rr(.08,.1,.45,.26,R)],b:[band(.06,.3,K),rr(.08,.1,.45,.26,Wt)]},
+    CZ:{o:{top:'round'},f:[band(0,.3,K),rr(.18,.09,.82,.15,O),rr(.18,.19,.82,.25,O)],b:[band(0,.3,K),rr(.25,.1,.75,.24,Wt)]},
+    BT:{o:{w:36,h:52,top:'round',body:'#f3efe2'},f:[band(0,.4,Y),txt('5 km',.7)],b:[band(0,.4,Y)]},
+    BD:{o:{w:30,h:100},f:[stripes(7,R,Wt)],b:[stripes(7,R,Wt)]},
+    GB:{f:[rr(.12,.05,.88,.3,R),band(.42,.56,K),band(.72,.86,K)],b:[rr(.2,.08,.8,.26,Wt),band(.42,.56,K),band(.72,.86,K)]},
+    LU:{o:{wedge:1},f:[band(.05,.3,K),rr(.25,.1,.75,.25,G)],b:[band(.05,.3,K),dot(.5,.13,.16,Wt),dot(.5,.23,.16,Wt)]},
+    EC:{o:{round:1},f:[band(.08,.15,R),band(.21,.28,R)],b:[band(.08,.15,R),band(.21,.28,R)]},
+    ZA:{o:{w:16},f:[chev(6,R,.04,.6)],b:[chev(6,R,.04,.6)]},
+    DE:{o:{top:'slant'},f:[slant(.06,.26,.08,K),rr(.3,.12,.7,.25,Wt)],b:[slant(.06,.26,.08,K),dot(.5,.14,.11,Wt),dot(.5,.23,.11,Wt)]},
+    AU:{o:{w:15},f:[rr(.18,.05,.82,.2,R)],b:[rr(.18,.05,.82,.2,G)]},
+    FR:{f:[band(.05,.22,K),rr(.08,.1,.92,.17,G)],b:[band(.05,.22,K),rr(.08,.1,.92,.17,R)]},
+    MX:{o:{w:16,round:1,top:'round'},f:[band(.8,1,K)],b:[band(.8,1,K),rr(.12,.08,.88,.28,Y)]},
+    CH:{o:{round:1,top:'round'},f:[band(.06,.26,K),rr(.25,.11,.75,.21,Wt)],b:[band(.06,.26,K),rr(.25,.11,.75,.21,Wt)]},
+    PL:{f:[diag(.04,.5,R,4,1)],b:[diag(.04,.5,R,4,1)]},
+    TH:{o:{w:24},f:[stripes(8,K,'#f5f5f0')],b:[stripes(8,K,'#f5f5f0')]},
+    LK:{o:{w:30,h:46,top:'round'},f:[band(.5,1,K)],b:[band(.5,1,K)]},
+    PE:{o:{w:16,round:1,top:'round'},f:[band(.3,.36,K),band(.5,.56,K),band(.8,1,K)],b:[band(.3,.36,K),band(.5,.56,K),band(.8,1,K)]},
+    GR:{o:{wedge:1},f:[band(.04,.3,K),rr(.25,.1,.75,.24,R)],b:[band(.04,.3,K),rr(.25,.1,.75,.24,Wt)]},
+    EE:{o:{round:1},f:[band(.04,.3,K),rr(.25,.1,.75,.24,Wt)],b:[band(.04,.3,K),dot(.5,.13,.14,Wt),dot(.5,.22,.14,Wt)]},
+    UY:{f:[rr(.2,.05,.8,.17,'#e9e9e9'),rr(.2,.05,.8,.17,G)],b:[],ob:{body:'#bdbdb5'}},
+    TR:{o:{w:18},f:[rr(.1,.05,.9,.22,R)],b:[rr(.1,.05,.9,.22,G)]},
+    DK:{f:[band(.05,.3,K),rr(.18,.08,.82,.27,Y)],b:[band(.05,.3,K)]},
+    FI:{o:{round:1},f:[band(.05,.3,K),rr(.25,.1,.75,.24,Wt)],b:[band(.05,.3,K),rr(.25,.1,.75,.24,Wt)]},
+    SE:{o:{wedge:1},f:[band(.05,.3,K),rr(.25,.1,.75,.24,G)],b:[band(.05,.3,K),rr(.25,.1,.75,.24,G)]},
+    KH:{f:[stripes(6,R,'#f5f5f0')],b:[stripes(6,R,'#f5f5f0')]},
+    MY:{f:[stripes(6,K,'#f5f5f0')],b:[stripes(6,K,'#f5f5f0')]},
+    IS:{o:{top:'slant',body:Y},f:[rr(.25,.12,.75,.24,Wt)],b:[rr(.25,.12,.75,.24,Wt)]},
+    IT:{o:{top:'slant'},f:[slant(0,.32,.12,K),rr(.4,.06,.6,.32,R)],b:[slant(0,.32,.12,K),rr(.3,.12,.7,.24,Wt)]},
+    LT:{o:{wedge:1},f:[band(.05,.3,K),rr(.25,.08,.75,.15,O),rr(.25,.19,.75,.26,O)],b:[band(.05,.3,K),rr(.25,.1,.75,.24,Wt)]},
+    LV:{o:{w:13},f:[band(.05,.3,K),rr(.18,.1,.82,.24,Wt)],b:[band(.05,.3,K),dot(.5,.13,.22,Wt),dot(.5,.22,.22,Wt)]},
+    AT:{o:{cap:K},f:[rr(.25,.12,.75,.26,'#7a1010')],b:[rr(.25,.12,.75,.26,Wt)]},
+    NZ:{f:[band(.04,.16,R)],b:[band(.04,.16,R)]},
+    ES:{o:{wedge:1},f:[band(.05,.3,K),rr(.25,.1,.75,.24,O)],b:[band(.05,.3,K),dot(.5,.13,.14,Wt),dot(.5,.22,.14,Wt)]},
+    NO:{o:{body:'#1f1f1f'},f:[rr(.25,.08,.75,.22,'#ffd21f')],b:[rr(.25,.08,.75,.22,'#ffd21f')]}};
+  B.SK=B.CZ;B.AL=B.IT;
+  function boll(a){const s=B[a];if(!s)return '';const o=s.o||{};
+    return `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">${BG}${post(110,o,s.f)}${post(210,Object.assign({},o,s.ob||{}),s.b)}${lab(110,L('vorne','front'))}${lab(210,L('hinten','back'))}</svg>`}
+  /* ---------- Masten ---------- */
+  const CON='#b9b7b0',WOOD='#8a5a32',STL='#8f979e';
+  function pole(o){
+    const x=160,t=18,bot=150,w=o.w||16,wt=o.wt||w*.7,l0=x-w/2,l1=x-wt/2;let s='',id='skp'+(++cid);
+    const body=o.shape=='lattice'?'':`M${l0} ${bot}L${l1} ${t}H${l1+wt}L${l0+w} ${bot}Z`;
+    if(o.shape=='lattice'){s+=`<g stroke="#6d747a" stroke-width="2.5" fill="none"><path d="M${x-26} ${bot}L${x-6} ${t}M${x+26} ${bot}L${x+6} ${t}"/>`;for(let i=0;i<8;i++){const y1=bot-i*16,y2=y1-16,f=a=>26-20*(bot-a)/(bot-t);s+=`<path d="M${x-f(y1)} ${y1}L${x+f(y2)} ${y2}M${x+f(y1)} ${y1}L${x-f(y2)} ${y2}"/>`}s+=`<path d="M${x-30} ${t+10}H${x+30}"/></g>`;return wrap(s)}
+    s+=`<ellipse cx="${x+6}" cy="${bot}" rx="${w}" ry="4" fill="#000" opacity=".2"/><clipPath id="${id}"><path d="${body}"/></clipPath><path d="${body}" fill="${o.c||CON}" stroke="#555" stroke-width="1"/><g clip-path="url(#${id})">`;
+    const yAt=f=>t+(bot-t)*f;
+    if(o.base)s+=`<rect x="0" y="${yAt(o.base[1])}" width="320" height="${bot}" fill="${o.base[0]}"/>`;
+    if(o.diag){const [c1,y0,y1]=o.diag;for(let y=yAt(y0);y<yAt(y1);y+=14)s+=`<polygon points="${l0-5},${y+10} ${l0+w+5},${y} ${l0+w+5},${y+6} ${l0-5},${y+16}" fill="${c1}"/>`}
+    if(o.hstripes){const [c1,y0,y1,n]=o.hstripes;const d=(yAt(y1)-yAt(y0))/n;for(let i=0;i<n;i+=2)s+=`<rect x="0" y="${yAt(y0)+i*d}" width="320" height="${d}" fill="${c1}"/>`}
+    if(o.holes){const [y0,y1,r,vert]=o.holes;for(let y=yAt(y0);y<yAt(y1);y+=vert?14:9)s+=vert?`<rect x="${x-1.6}" y="${y}" width="3.2" height="8" rx="1.5" fill="#55534e"/>`:`<circle cx="${x}" cy="${y}" r="${r}" fill="#55534e"/>`}
+    if(o.ladder){const [y0,y1]=o.ladder;s+=`<rect x="${x-w*.22}" y="${yAt(y0)}" width="${w*.44}" height="${yAt(y1)-yAt(y0)}" fill="#7f7d77"/>`;for(let y=yAt(y0)+8;y<yAt(y1);y+=12)s+=`<rect x="${x-w*.22}" y="${y}" width="${w*.44}" height="3" fill="${o.c||CON}"/>`}
+    if(o.notch){for(let y=yAt(.15);y<yAt(.95);y+=10)s+=`<rect x="${x-w}" y="${y}" width="${w*.3}" height="4" fill="#7f7d77"/><rect x="${x+w*.55}" y="${y}" width="${w}" height="4" fill="#7f7d77"/>`}
+    if(o.band)s+=`<rect x="0" y="${yAt(o.band)}" width="320" height="5" fill="#e8ecef"/>`;
+    if(o.edges)s+=`<rect x="${x-1}" y="0" width="2" height="${bot}" fill="#000" opacity=".12"/>`;
+    s+=`<rect x="${x+w*.18}" y="0" width="${w}" height="${bot}" fill="#000" opacity=".1"/></g>`;
+    const ins=(xx,yy)=>`<rect x="${xx-2.5}" y="${yy-9}" width="5" height="9" rx="2" fill="#6f8f6a"/>`;
+    if(o.top=='crossarm'){s+=`<rect x="${x-46}" y="${t+12}" width="92" height="6" fill="${WOOD}"/>`+ins(x-40,t+12)+ins(x,t+12)+ins(x+40,t+12)}
+    if(o.top=='cross'){s+=`<rect x="${x-40}" y="${t+14}" width="80" height="7" fill="${o.c||WOOD}"/>`}
+    if(o.top=='trident'){s+=`<path d="M${x-14} ${t-8}V${t+8}H${x+14}V${t-8}M${x} ${t-10}V${t+8}" stroke="#555" stroke-width="3" fill="none"/>`+ins(x-14,t-6)+ins(x,t-8)+ins(x+14,t-6)}
+    if(o.top=='offset3'){s+=`<path d="M${x} ${t+6}H${x+26}M${x} ${t+26}H${x-26}M${x} ${t+46}H${x+26}" stroke="#555" stroke-width="3"/>`+ins(x+26,t+6)+ins(x-26,t+26)+ins(x+26,t+46)}
+    if(o.top=='3arms'){s+=`<path d="M${x} ${t+8}H${x-30}M${x} ${t+22}H${x+30}M${x} ${t+36}H${x-30}" stroke="#555" stroke-width="3"/>`+ins(x-30,t+8)+ins(x+30,t+22)+ins(x-30,t+36)}
+    if(o.top=='side3'){s+=`<path d="M${x} ${t+10}H${x+18}M${x} ${t+26}H${x-18}M${x} ${t+42}H${x+18}" stroke="#555" stroke-width="2.5"/>`+ins(x+18,t+10)+ins(x-18,t+26)+ins(x+18,t+42)}
+    if(o.top=='spike'){s+=`<path d="M${x} ${t}V${t-14}" stroke="#555" stroke-width="3"/>`}
+    if(o.top=='cones'){s+=`<path d="M${x} ${t+8}H${x+34}M${x} ${t+8}H${x-20}" stroke="#555" stroke-width="3"/><polygon points="${x+30},${t+8} ${x+34},${t-10} ${x+38},${t+8}" fill="#6f8f6a"/><polygon points="${x-20},${t+8} ${x-17},${t-4} ${x-14},${t+8}" fill="#6f8f6a"/>`}
+    if(o.top=='lamp'){s+=`<path d="M${x} ${t+4}Q${x} ${t-6} ${x+30} ${t-4}" stroke="#555" stroke-width="3" fill="none"/><rect x="${x+24}" y="${t-6}" width="16" height="6" rx="2" fill="#444"/>`}
+    if(o.top=='tx'){s+=`<rect x="${x-46}" y="${t+12}" width="92" height="6" fill="${WOOD}"/>`+ins(x-40,t+12)+ins(x+40,t+12)+`<rect x="${x+9}" y="${t+34}" width="20" height="30" rx="4" fill="#8d959b"/>`}
+    return wrap(o.double?`<g transform="translate(-22,0)">${s}</g><g transform="translate(22,0)">${s.replace(new RegExp(id,'g'),id+'x')}</g>`:s);
+  }
+  const wrap=s=>`<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">${BG}${s}</svg>`;
+  const P={AR:{top:'offset3',double:1},BE:{shape:'sq',edges:1,holes:[.06,.95,2.2]},BG:{shape:'lattice'},BR:{edges:1,ladder:[.55,.95],holes:[.08,.45,1.8]},
+    CL:{edges:1,notch:1,holes:[.06,.3,1.4]},CO:{c:Y,hstripes:[K,.1,.95,12],edges:1},EC:{ladder:[.12,.95]},FR:{notch:1},GU:{w:26,wt:20,edges:1},
+    ID:{c:'#e9e9e9',hstripes:[R,.1,.95,10],top:'trident',w:12},IL:{c:STL,w:12,wt:8,hstripes:[K,.8,1,4],base:['#f5f5f5',.8],top:'lamp'},
+    KH:{edges:1,ladder:[.12,.95]},KR:{diag:[Y,.55,.92],top:'spike'},LA:{top:'cones',holes:[.08,.4,1.5]},LK:{holes:[.55,.95,2]},
+    MX:{edges:1,w:20},NZ:{band:.6},PE:{top:'3arms'},PH:{c:WOOD,top:'cross'},PL:{holes:[.06,.85,2.4]},RO:{holes:[.06,.95,2.4],base:['#f5f5f0',.85]},
+    SN:{ladder:[.12,.95]},SZ:{c:WOOD,top:'side3',w:13},TH:{holes:[.08,.7,0,1],top:'cross',c:CON},TR:{c:STL,holes:[.08,.95,3.4]},
+    TW:{diag:[K,.62,.95],c:Y},UA:{base:['#f5f5f0',.72]},UY:{top:'trident'},HU:{holes:[.06,1.05,3]},JP:{hstripes:[K,.78,.98,6],base:[Y,.78],top:'crossarm'},
+    US:{c:WOOD,top:'tx'},AU:{c:STL,w:18,edges:1}};
+  /* ---------- Kennzeichen ---------- */
+  function plateSVG(o){
+    const W=o.len=='sq'?120:o.len=='short'?190:o.len=='narrow'?250:240,H=o.len=='sq'?84:o.len=='narrow'?44:54,x=(320-W)/2,y=(150-H)/2+10;let s=`<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="5" fill="${o.bg||'#fff'}" stroke="#222" stroke-width="2"/>`;
+    let lx=x+8,rx=x+W-8;
+    if(o.left){const [c,tw,t2]=o.left;s+=`<rect x="${x+2}" y="${y+2}" width="${tw}" height="${H-4}" rx="3" fill="${c}"/>`;if(t2)s+=`<text x="${x+2+tw/2}" y="${y+H-8}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="11" font-weight="700" fill="#fff">${t2}</text>`;lx=x+tw+8}
+    if(o.flag){s+=`<rect x="${x+2}" y="${y+2}" width="24" height="${(H-4)/2}" fill="#0057b7"/><rect x="${x+2}" y="${y+2+(H-4)/2}" width="24" height="${(H-4)/2}" fill="#ffd700"/>`;lx=x+32}
+    if(o.right){s+=`<rect x="${x+W-2-o.right[1]}" y="${y+2}" width="${o.right[1]}" height="${H-4}" rx="3" fill="${o.right[0]}"/>`;rx=x+W-o.right[1]-8}
+    if(o.region){s+=`<line x1="${x+W-46}" y1="${y+4}" x2="${x+W-46}" y2="${y+H-4}" stroke="#222" stroke-width="2"/><text x="${x+W-24}" y="${y+H-10}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="10" font-weight="700">RUS</text>`;rx=x+W-50}
+    if(o.top){s+=`<rect x="${x+2}" y="${y+2}" width="${W-4}" height="13" rx="3" fill="${o.top[0]}"/><text x="${x+W/2}" y="${y+12}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="9" font-weight="700" fill="#fff">${o.top[1]||''}</text>`}
+    const ty=y+H/2+(o.top?13:8)+(o.len=='sq'?2:0),fs=o.len=='sq'?22:o.len=='narrow'?22:26;
+    if(o.blocks){const n=o.blocks,bw=(W-16-(n-1)*8)/n;for(let i=0;i<n;i++)s+=`<rect x="${x+8+i*(bw+8)}" y="${y+10}" width="${bw}" height="${H-20}" fill="none"/><text x="${x+8+i*(bw+8)+bw/2}" y="${y+H/2+8}" text-anchor="middle" font-family="Barlow Condensed,Barlow,sans-serif" font-size="24" font-weight="700" fill="${o.fg||'#fff'}">${['AB','1234','CD'][i%3]}</text>`}
+    else s+=`<text x="${(lx+rx)/2}" y="${ty}" text-anchor="middle" font-family="Barlow Condensed,Barlow,sans-serif" font-size="${fs}" font-weight="700" fill="${o.fg||'#111'}" textLength="${Math.min(rx-lx-6,o.len=='sq'?90:170)}" lengthAdjust="spacingAndGlyphs">${o.txt||'AB 123 CD'}</text>`;
+    if(o.patch)s+=`<rect x="${x+W*.55}" y="${y+8}" width="${W*.18}" height="${H-16}" fill="#111" opacity=".85"/>`;
+    if(o.none)s=`<rect x="${x}" y="${y}" width="${W}" height="${H}" rx="5" fill="none" stroke="#555" stroke-width="2" stroke-dasharray="6 5"/><text x="160" y="${y+H/2+5}" text-anchor="middle" font-family="Barlow,sans-serif" font-size="14" fill="#333">${L('vorne meist kein Kennzeichen','usually no front plate')}</text>`;
+    return s;
+  }
+  const EU='#1a3fa0';
+  const PLT={NL:{bg:'#f6c400',left:[EU,22,'NL']},LU:{bg:'#f6c400',left:[EU,22,'L']},BR:{top:['#1a3fa0','BRASIL'],txt:'ABC1D23'},UA:{flag:1,txt:'AA 1234 BB'},
+    AR:{top:['#1a3fa0','ARGENTINA'],txt:'AB 123 CD',patch:1},NO:{bg:'#1f7a3d',fg:'#fff',left:[EU,22,'N']},LA:{bg:Y},TN:{bg:K,fg:'#fff',len:'narrow',txt:'123 تونس 4567'},
+    JP:{bg:Y,len:'sq',txt:'12-34'},CH:{len:'short',txt:'ZH 123456'},DK:{left:[EU,22,'DK']},IT:{left:[EU,22,'I'],right:[EU,22],txt:'AB 123 CD'},
+    AL:{left:[EU,22,'AL'],right:[EU,22]},BT:{bg:R,fg:'#fff',txt:'BP-1-A1234'},QA:{left:['#8a1538',16],txt:'123456'},PT:{left:[EU,22,'P'],right:[Y,18],txt:'AA-00-AA'},
+    PR:{none:1},US:{none:1},KE:{bg:Y,len:'sq',txt:'KAB 123A'},UG:{bg:Y,len:'sq',txt:'UAB 123A'},RW:{bg:Y,len:'sq',txt:'RAB 123A'},LK:{bg:Y,len:'sq',txt:'AB-1234'},
+    CO:{bg:Y,txt:'ABC 123'},IL:{bg:Y,left:[EU,22,'IL'],txt:'12-345-67'},BO:{bg:'#dbe9f7',txt:'1234 ABC'},MY:{bg:K,blocks:2,fg:'#fff'},SN:{bg:'#1d4fb0',fg:'#fff',txt:'DK 1234 A'},
+    TH:{txt:'กข 1234'},RU:{region:1,txt:'А 123 ВС'},IN:{txt:'MH 01 AB 1234'},IS:{txt:'AB 123'},PH:{bg:'#e8f2ff',top:['#1b8a5a','PHILIPPINES'],txt:'ABC 1234'},
+    IM:{bg:Y,left:[R,10],txt:'MAN 123'},AS:{bg:'#2d6ec4',fg:'#fff',txt:'1234'},BE:{left:[EU,22,'B'],fg:'#b5121b',txt:'1-ABC-123'},CL:{bg:O,txt:'AB·CD·12'},
+    ID:{bg:K,fg:'#fff',blocks:3},PS:{txt:'123-4567'},EC:{bg:O,txt:'ABC-1234'},KG:{left:[R,14],txt:'01 123 ABC'},AD:{len:'short',left:[O,14],txt:'A1234'},
+    NG:{bg:'#d6efe9',txt:'ABC-123-DE'},TR:{left:[EU,22,'TR'],txt:'34 AB 123'},GB:{bg:Y,txt:'AB12 CDE'}};
+  const PLTF={GB:{txt:'AB12 CDE'},KE:{txt:'KAB 123A'},UG:{txt:'UAB 123A'},RW:{txt:'RAB 123A'},LK:{txt:'AB-1234'},IM:{txt:'MAN 123'}};
+  function plate(a){const o=PLT[a];if(!o)return '';const f=PLTF[a];
+    if(f)return `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="180" fill="#dfe6ee"/><g transform="translate(-75,0) scale(.98)">${plateSVG(f)}</g><g transform="translate(80,0) scale(.98)">${plateSVG(o)}</g>${lab(85,L('vorne','front'))}${lab(240,L('hinten','back'))}</svg>`;
+    return `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="180" fill="#dfe6ee"/>${plateSVG(o)}</svg>`}
+  return (c,a)=>c=='boll'?boll(a):c=='pole'&&P[a]?pole(P[a]):c=='plate'?plate(a):'';
+})();
 /* Hilfsbild für die Lösung: freies Nahfoto (Wikimedia Commons), sonst ein vorhandenes Foto oder eine Skizze. Kein Street View. */
-const cmpQ=(c,a)=>{const h=PH['help-'+c+'-'+a];if(h)return {p:h};const cs=c=='sign'?['sign','lang']:c=='road'?['road']:[c];const pool=ALLQ.filter(x=>cs.includes(x.c)&&x.a.includes(a));const f=pool.find(phOf);if(f)return {p:phOf(f)};const d=pool.find(x=>x.s&&(x.s.boll||x.s.plate||x.s.pole||x.s.sign||x.s.mark));return d?{s:d.s}:null};
-const cmpCard=(o,lab,cls)=>{if(!o)return '';const p=o.p;return `<figure class="cmp ${cls}"><div class="fig">${p?`<img src="${p.f}" alt="" loading="lazy">`:scene(o.s)}</div><figcaption><span class="k"></span>${lab}</figcaption>${p?`<p class="cr">${L('Foto','Photo')}: ${p.a} · ${p.l} · <a href="${p.u}" target="_blank" rel="noopener">Wikimedia Commons</a></p>`:`<p class="cr">${L('Skizze','Sketch')}</p>`}</figure>`};
+const cmpQ=(c,a)=>{const h=PH['help-'+c+'-'+a];if(h)return {p:h};const cs=c=='sign'?['sign','lang']:c=='road'?['road']:[c];const pool=ALLQ.filter(x=>cs.includes(x.c)&&x.also.includes(a));const f=pool.find(phOf);if(f)return {p:phOf(f)};const sk=SKETCH(c,a);if(sk)return {sk};const d=pool.find(x=>x.s&&(x.s.boll||x.s.plate||x.s.pole||x.s.sign||x.s.mark));return d?{s:d.s}:null};
+const cmpCard=(o,lab,cls)=>{if(!o)return '';const p=o.p;return `<figure class="cmp ${cls}"><div class="fig">${p?`<img src="${p.f}" alt="" loading="lazy">`:o.sk||scene(o.s)}</div><figcaption><span class="k"></span>${lab}</figcaption>${p?`<p class="cr">${L('Foto','Photo')}: ${p.a} · ${p.l} · <a href="${p.u}" target="_blank" rel="noopener">Wikimedia Commons</a></p>`:`<p class="cr">${L('Skizze','Sketch')}</p>`}</figure>`};
 const list=a=>{const n=a.map(nm);return n.length<2?n.join(''):n.slice(0,-1).join(', ')+L(' oder ',' or ')+n[n.length-1]};
 
 /* ---------- Karte ---------- */
@@ -854,11 +993,12 @@ function pick(a,n){
 }
 function whyNot(q,a,n){
   if(!a)return L(`${n} hat keine offizielle Google-Street-View-Abdeckung und kommt in GeoGuessr praktisch nicht vor.`,`${n} has no official Google Street View coverage and practically never appears in GeoGuessr.`);
+  if(q.also.includes(a))return L(`${n} hat das gleiche Merkmal. Hier verraten andere Hinweise das Land, typisch für ${nm(q.a[0])}:`,`${n} shares this feature. Other clues give the country away here, typical of ${nm(q.a[0])}:`)+metasOf(q.a[0],'road');
   if(q.c=='tld')return L(`${n} hat die Endung`,`${n} uses the ending`)+` <b>${TLD(a)}</b>.`;
   if(q.c=='road')return L(`So erkennst du ${n}: `,`How to recognise ${n}: `)+metasOf(a,'road');
   if(q.c=='flag')return L(`Die Flagge von ${n} sieht so aus:`,`The flag of ${n} looks like this:`)+` <img class="mini" src="flags/${a.toLowerCase()}.svg" alt="">.`;
   if(q.c=='side'){const sd=COV[a].side;if((q.s.car=='L')!=(sd=='L'))return sd=='L'?L(`In ${n} herrscht Linksverkehr.`,`${n} drives on the left.`):L(`In ${n} herrscht Rechtsverkehr.`,`${n} drives on the right.`);return L(`${n} passt zur Fahrseite, liegt aber nicht in der beschriebenen Region.`,`${n} matches the driving side but is not in the described region.`)}
-  const o=ALLQ.find(x=>x.c==q.c&&x!==q&&!x.gen&&(x.t||x.w)&&x.a.includes(a));
+  const o=ALLQ.find(x=>x.c==q.c&&x!==q&&!x.gen&&(x.t||x.w)&&x.also.includes(a));
   if(o)return L(`In ${n} sieht es anders aus: `,`In ${n} it looks different: `)+(o.t||o.w);
   return L(`So erkennst du ${n}:`,`How to recognise ${n}:`)+metasOf(a,q.c);
 }
@@ -875,7 +1015,7 @@ function guess(){
   if(ok)h+=`<p>${n} ${L('stimmt.','is right.')} ${q.w}</p>${others.length?`<p><span class="k" style="background:#2fb05c"></span>${L('Auch richtig wäre','Also correct')}: ${list(others)}.</p>`:''}`;
   else h+=`<p><span class="k" style="background:#2fb05c"></span>${L('Richtig ist','The answer is')} <b>${list(q.a)}</b>. ${q.w}</p><p><span class="k" style="background:#e2424f"></span><b>${L('Warum nicht','Why not')} ${n}?</b> ${like.includes(a)?L('Knapp daneben, '+n+' sieht ähnlich aus. ','Close: '+n+' looks similar. '):''}${whyNot(q,a,n)}</p>`;
   {const cards=[cmpCard(cmpQ(q.c,q.a[0]),L('So sieht es in <b>'+nm(q.a[0])+'</b> aus','This is how it looks in <b>'+nm(q.a[0])+'</b>'),'ok')];if(!ok&&a)cards.push(cmpCard(cmpQ(q.c,a),L('So sieht es in <b>'+n+'</b> aus (dein Tipp)','This is how it looks in <b>'+n+'</b> (your guess)'),'bad'));like.filter(x=>x!=a).slice(0,2).forEach(x=>cards.push(cmpCard(cmpQ(q.c,x),L('Ähnlich: ','Similar: ')+'<b>'+nm(x)+'</b>','sim')));const cc=cards.filter(Boolean);if(cc.length&&!(cc.length==1&&ok))h+=`<div class="cmps">${cc.join('')}</div>`}
-  const like2=like.filter(x=>x!=a);if(like2.length)h+=`<p><span class="k" style="background:var(--sim)"></span><b>${L('Ähnlich sehen aus','Similar-looking')}:</b></p><ul>${like2.map(x=>{const o=ALLQ.find(y=>y.c==q.c&&y!==q&&y.a.includes(x));return `<li><b>${nm(x)}</b>${o&&o.t?': '+o.t:q.c=='flag'?` <img class="mini" src="flags/${x.toLowerCase()}.svg" alt="">`:q.c=='tld'?': '+TLD(x):''}</li>`}).join('')}</ul>`;
+  const like2=like.filter(x=>x!=a);if(like2.length)h+=`<p><span class="k" style="background:var(--sim)"></span><b>${L('Ähnlich sehen aus','Similar-looking')}:</b></p><ul>${like2.map(x=>{const o=ALLQ.find(y=>y.c==q.c&&y!==q&&y.also.includes(x));return `<li><b>${nm(x)}</b>${o&&o.t?': '+o.t:q.c=='flag'?` <img class="mini" src="flags/${x.toLowerCase()}.svg" alt="">`:q.c=='tld'?': '+TLD(x):''}</li>`}).join('')}</ul>`;
   h+=`<div class="go"><button class="btn" id="nextb">${S.i+1<S.qs.length?L('Nächste Frage','Next question'):L('Auswertung','Results')}</button></div></div>`;
   $('fb').innerHTML=h;const g=$('guess');g.disabled=true;g.textContent=ok?L('Richtig','Correct'):L('Falsch','Wrong');
   $('nextb').focus({preventScroll:true});renderSide();
@@ -903,7 +1043,7 @@ function renderLex(){
   const qs=Q.filter(q=>q.c==cur);
   $('lexin').innerHTML=`<h2>${L('Lexikon','Guide')}: ${CAT[cur][0]}</h2><p class="info">${INFO[cur]}</p>
   <div class="tabs">${ORDER.filter(c=>Q.some(q=>q.c==c)).map(c=>`<button data-t="${c}" class="${c==cur?'on':''}">${CAT[c][0]}</button>`).join('')}</div>
-  <div class="lg">${qs.map(q=>{const o=phOf(q)&&!svOf(q)?{p:phOf(q)}:cmpQ(q.c,q.a[0]);return `<div class="lc">${o?`<div class="fig">${o.p?`<img src="${o.p.f}" alt="" loading="lazy">`:scene(o.s)}</div>`:''}<div class="t"><b>${list(q.a).replace(L(' oder ',' or '),', ')}</b>${q.t?`<p>${T(q.t)}</p>`:''}<p>${q.w}</p>${q.sim.length?`<p class="hint">${L('Ähnlich','Similar')}: ${q.sim.map(nm).join(', ')}</p>`:''}${o&&o.p?`<p class="cr">${L('Foto','Photo')}: ${o.p.a} · ${o.p.l} · <a href="${o.p.u}" target="_blank" rel="noopener">Wikimedia Commons</a></p>`:''}</div></div>`}).join('')}</div>
+  <div class="lg">${qs.map(q=>{const o=phOf(q)&&!svOf(q)?{p:phOf(q)}:cmpQ(q.c,q.a[0]);return `<div class="lc">${o?`<div class="fig">${o.p?`<img src="${o.p.f}" alt="" loading="lazy">`:o.sk||scene(o.s)}</div>`:''}<div class="t"><b>${list(q.also).replace(L(' oder ',' or '),', ')}</b>${q.t?`<p>${T(q.t)}</p>`:''}<p>${q.w}</p>${q.sim.length?`<p class="hint">${L('Ähnlich','Similar')}: ${q.sim.map(nm).join(', ')}</p>`:''}${o&&o.p?`<p class="cr">${L('Foto','Photo')}: ${o.p.a} · ${o.p.l} · <a href="${o.p.u}" target="_blank" rel="noopener">Wikimedia Commons</a></p>`:''}</div></div>`}).join('')}</div>
   <p class="note">${L('Mehr Bilder und Metas','More pictures and metas')}: <a href="https://geometas.com" target="_blank" rel="noopener">GeoMetas</a> · <a href="https://www.plonkit.net/guide" target="_blank" rel="noopener">Plonkit</a> · <a href="https://geohints.com" target="_blank" rel="noopener">GeoHints</a>. ${L('Metas sind Faustregeln, keine Garantie. Die Länderliste umfasst alle','Metas are rules of thumb, not guarantees. The country list covers all')} ${Object.keys(COV).length} ${L('Länder und Gebiete mit GeoGuessr-Coverage laut','countries and territories with GeoGuessr coverage according to')} <a href="https://geometas.com/learn/geoguessr_country_coverage" target="_blank" rel="noopener">GeoMetas</a>.</p>`;
 }
 document.addEventListener('click',e=>{
