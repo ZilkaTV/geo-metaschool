@@ -700,7 +700,7 @@ const metasOf=(a,c)=>{const all=ALLQ.filter(x=>!x.gen&&(x.t||x.w)&&VISC.includes
 Q.forEach(q=>{if(q.gen)q.w=L(`Das war ${nm(q.a[0])}. Darauf kannst du im Bild achten:`,`That was ${nm(q.a[0])}. Look out for this in the picture:`)+metasOf(q.a[0],q.c);if(q.c=='road')q.w=L(`Das Bild stammt aus ${nm(q.a[0])}. Darauf kannst du im Bild achten:`,`This picture is from ${nm(q.a[0])}. Look out for this in the picture:`)+metasOf(q.a[0],'road')});
 for(let i=Q.length-1;i>=0;i--)if(!['flag','tld','boll'].includes(Q[i].c)&&!phOf(Q[i])&&!svOf(Q[i]))Q.splice(i,1);
 /* Poller: nur Orte, an denen ein Poller geprüft sichtbar ist (BOLLOK); allgemeine Orte ohne Poller fliegen raus */
-{const B=window.BOLLSV||{};Object.keys(B).forEach(k=>SVD['boll-'+k]=B[k]);for(let i=Q.length-1;i>=0;i--){const q=Q[i];if(q.c!='boll')continue;if(q.id.includes('~')){Q.splice(i,1);continue}if(phOf(q)||(LIVE&&B[q.id.slice(5)]))continue;q.svOff=true;q.skq=true}}
+{const B=window.BOLLSV||{};Object.keys(B).forEach(k=>SVD['boll-'+k]=B[k]);for(let i=Q.length-1;i>=0;i--){const q=Q[i];if(q.c!='boll')continue;if(q.id.includes('~')){Q.splice(i,1);continue}if(q.gen&&ALLQ.some(x=>x.c=='boll'&&!x.gen&&x.a[0]!=q.a[0]&&x.also.includes(q.a[0]))){Q.splice(i,1);continue}if(phOf(q)||(LIVE&&B[q.id.slice(5)]))continue;q.svOff=true;q.skq=true}}
 /* Foto oder Zeichnung zeigt das Merkmal sicher, der allgemeine Street-View-Ort nicht */
 for(const q of Q){if(q.c=='boll')continue;const sk=['shop','car','sign','pole','boll','plate','mark','town','sun','mailbox','jeep','snorkel','blur','fl'].some(k=>q.s&&q.s[k]);if(phOf(q)||sk)q.svOff=true}
 /* Kennzeichen, Masten, Schilder, Markierungen: Fragen, die nur einen beliebigen Street-View-Ort zeigen, wandern nach „Land raten“. Ihre Texte bleiben im Lexikon. */
@@ -903,6 +903,8 @@ const SKETCH=(()=>{
   return (c,a)=>c=='boll'?boll(a):c=='pole'&&P[a]?pole(P[a]):c=='plate'?plate(a):'';
 })();
 for(let i=Q.length-1;i>=0;i--)if(Q[i].skq&&!SKETCH('boll',Q[i].a[0]))Q.splice(i,1);
+/* Gleiche Skizze wie bei einem anderen Land: nicht eindeutig, also keine eigene Frage */
+{const norm=a=>(SKETCH('boll',a)||'').replace(/skc\d+/g,'');for(let i=Q.length-1;i>=0;i--){const q=Q[i];if(!q.skq)continue;const s=norm(q.a[0]);if(Q.some(x=>x.c=='boll'&&x.a[0]!=q.a[0]&&norm(x.a[0])==s))Q.splice(i,1)}}
 /* Hilfsbild für die Lösung: freies Nahfoto (Wikimedia Commons), sonst ein vorhandenes Foto oder eine Skizze. Kein Street View. */
 const cmpQ=(c,a)=>{const h=PH['help-'+c+'-'+a];if(h)return {p:h};const cs=c=='sign'?['sign','lang']:c=='road'?['road']:[c];const pool=ALLQ.filter(x=>cs.includes(x.c)&&x.also.includes(a));const f=pool.find(phOf);if(f)return {p:phOf(f)};const sk=SKETCH(c,a);if(sk)return {sk};const d=pool.find(x=>x.s&&(x.s.boll||x.s.plate||x.s.pole||x.s.sign||x.s.mark));return d?{s:d.s}:null};
 const cmpCard=(o,lab,cls)=>{if(!o)return '';const p=o.p;return `<figure class="cmp ${cls}"><div class="fig">${p?`<img src="${p.f}" alt="" loading="lazy">`:o.sk||scene(o.s)}</div><figcaption><span class="k"></span>${lab}</figcaption>${p?`<p class="cr">${L('Foto','Photo')}: ${p.a} · ${p.l} · <a href="${p.u}" target="_blank" rel="noopener">Wikimedia Commons</a></p>`:`<p class="cr">${L('Skizze','Sketch')}</p>`}</figure>`};
