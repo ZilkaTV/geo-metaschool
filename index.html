@@ -65,7 +65,9 @@ a{color:inherit}
 .stage{position:relative}
 .fig{aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#1b2330;position:relative}
 .fig svg,.fig>img{display:block;width:100%;height:100%;object-fit:cover}
-.fig>iframe.sv{position:absolute;left:0;top:-96px;width:calc(100% + 76px);height:calc(100% + 96px);border:0;transition:opacity .25s,transform .25s;pointer-events:none}
+.fig>iframe.sv{position:absolute;left:0;top:-96px;width:calc(100% + 76px);height:calc(100% + 96px);border:0;transition:opacity .3s,transform .25s;pointer-events:none;transform-origin:center}
+.fig.svload::after{content:"";position:absolute;right:14px;top:14px;width:22px;height:22px;border-radius:50%;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;z-index:4;animation:svspin .8s linear infinite;pointer-events:none}
+@keyframes svspin{to{transform:rotate(360deg)}}
 .svblur{position:absolute;left:0;right:0;bottom:34px;height:40%;z-index:1;pointer-events:none;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);-webkit-mask-image:linear-gradient(to bottom,transparent,#000 30%);mask-image:linear-gradient(to bottom,transparent,#000 30%)}
 .svblur.low{height:24%;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .svctl{position:absolute;inset:0;z-index:2;cursor:grab;touch-action:none}.svctl.drag{cursor:grabbing}
@@ -703,20 +705,30 @@ const svURL=(la,ln,h,z,p)=>`https://maps.google.com/maps?layer=c&cbll=${la},${ln
 let SVK=null;
 function initSV(v){
   const fig=$('quiz').querySelector('.fig'),ctl=$('svctl');SVK=null;if(!fig||!ctl)return;
-  const home={h:+(v[2]??0),p:+(v[3]||0),z:0},st={...home};let tok=0,d=null,lastW=0;
+  const home={h:+(v[2]??0),p:+(v[3]||0),z:0},st={...home};let tok=0,d=null,lastW=0,busy=null;
   const frames=()=>[...fig.querySelectorAll('iframe.sv')];
-  const shown=()=>frames().filter(f=>f.style.opacity!=='0');
+  const cur=()=>frames().filter(f=>!f.dataset.pending).pop();
   const fov=()=>100/2**st.z;
-  function load(){const my=++tok,f=document.createElement('iframe');f.className='sv';f.tabIndex=-1;f.referrerPolicy='no-referrer-when-downgrade';f.style.opacity='0';f.src=svURL(v[0],v[1],st.h,st.z,st.p);ctl.before(f);
-    f.onload=()=>setTimeout(()=>{if(my!==tok){f.remove();return}f.style.opacity='1';setTimeout(()=>frames().forEach(o=>{if(o!==f)o.remove()}),280)},650)}
+  /* Vorschau beim Ziehen: Bild leicht vergrößert verschieben, damit keine leeren Ränder entstehen */
+  const S0=1.18,maxX=()=>ctl.clientWidth*(S0-1)/2,maxY=()=>ctl.clientHeight*(S0-1)/2;
+  const setT=(f,x,y,sc)=>{if(f)f.style.transform=`translate(${x}px,${y}px) scale(${sc})`};
+  function load(){
+    const my=++tok,f=document.createElement('iframe');f.className='sv';f.tabIndex=-1;f.referrerPolicy='no-referrer-when-downgrade';f.dataset.pending='1';f.style.opacity='0';f.src=svURL(v[0],v[1],st.h,st.z,st.p);ctl.before(f);
+    fig.classList.add('svload');clearTimeout(busy);
+    /* erst einblenden, wenn Street View sicher fertig gezeichnet hat */
+    f.onload=()=>setTimeout(()=>{if(my!==tok){f.remove();return}delete f.dataset.pending;f.style.opacity='1';fig.classList.remove('svload');
+      setTimeout(()=>frames().forEach(o=>{if(o!==f)o.remove()}),300)},1100);
+    busy=setTimeout(()=>{if(my===tok)fig.classList.remove('svload')},8000);
+  }
   const look=(dh,dp)=>{st.h=((st.h+dh)%360+360)%360;st.p=Math.max(-80,Math.min(80,st.p+dp));load()};
-  const zoomBy=s=>{const z=Math.max(0,Math.min(3,st.z+s));if(z==st.z)return;st.z=z;shown().forEach(f=>f.style.transform=`scale(${s>0?1.6:.7})`);load()};
-  ctl.onpointerdown=e=>{d={x:e.clientX,y:e.clientY,m:0};ctl.setPointerCapture(e.pointerId);ctl.classList.add('drag')};
-  ctl.onpointermove=e=>{if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(Math.abs(dx)+Math.abs(dy)>4)d.m=1;if(d.m)shown().forEach(f=>{f.style.transition='opacity .25s';f.style.transform=`translate(${dx}px,${dy}px)`})};
-  ctl.onpointerup=e=>{if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y,w=ctl.clientWidth,h=ctl.clientHeight;ctl.classList.remove('drag');shown().forEach(f=>f.style.transition='');
-    if(d.m)look(-dx/w*fov(),-dy/h*fov()*h/w);else bigMap(false);d=null};
-  ctl.onpointercancel=()=>{d=null;ctl.classList.remove('drag');shown().forEach(f=>{f.style.transition='';f.style.transform=''})};
-  ctl.addEventListener('wheel',e=>{e.preventDefault();const t=Date.now();if(t-lastW<450)return;lastW=t;zoomBy(e.deltaY<0?1:-1)},{passive:false});
+  const zoomBy=s=>{const z=Math.max(0,Math.min(3,st.z+s));if(z==st.z)return;st.z=z;const f=cur();if(f){f.style.transition='transform .35s';setT(f,0,0,s>0?1.5:.8)}load()};
+  ctl.onpointerdown=e=>{d={x:e.clientX,y:e.clientY,m:0,f:cur()};ctl.setPointerCapture(e.pointerId);ctl.classList.add('drag');if(d.f){d.f.style.transition='transform .15s';setT(d.f,0,0,S0)}};
+  ctl.onpointermove=e=>{if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(Math.abs(dx)+Math.abs(dy)>4)d.m=1;
+    if(d.m&&d.f){d.f.style.transition='none';const X=Math.max(-maxX(),Math.min(maxX(),dx)),Y=Math.max(-maxY(),Math.min(maxY(),dy));setT(d.f,X,Y,S0)}};
+  ctl.onpointerup=e=>{if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y,w=ctl.clientWidth,h=ctl.clientHeight;ctl.classList.remove('drag');
+    if(d.m)look(-dx/w*fov(),-dy/h*fov()*h/w);else{if(d.f){d.f.style.transition='transform .15s';setT(d.f,0,0,1)}bigMap(false)}d=null};
+  ctl.onpointercancel=()=>{if(d&&d.f){d.f.style.transition='transform .15s';setT(d.f,0,0,1)}d=null;ctl.classList.remove('drag')};
+  ctl.addEventListener('wheel',e=>{e.preventDefault();const t=Date.now();if(t-lastW<600)return;lastW=t;zoomBy(e.deltaY<0?1:-1)},{passive:false});
   $('svin').onclick=()=>zoomBy(1);$('svout').onclick=()=>zoomBy(-1);
   $('svhome').onclick=()=>{Object.assign(st,home);load()};
   SVK=e=>{if(e.key=='ArrowLeft'){look(-30,0);return 1}if(e.key=='ArrowRight'){look(30,0);return 1}if(e.key=='ArrowUp'){look(0,-15);return 1}if(e.key=='ArrowDown'){look(0,15);return 1}};
