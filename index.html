@@ -988,7 +988,6 @@ function renderQ(){
   $('quiz').innerHTML=`<div class="qhead"><div><span class="chip">${CAT[q.c][0]}</span><b>${S.pass>1?L('Fehler wiederholen · Runde ','Repeating mistakes · round ')+S.pass:L('Durchgang','Round')}</b></div><span class="cnt">${L('Frage','Question')} ${S.i+1} ${L('von','of')} ${n}</span></div>
   <div class="prog"><i style="width:${S.i/n*100}%"></i></div>
   <div class="stage"><div class="fig">${clue(q,false,true)}</div>${mapHTML()}</div>${credit(q)}
-  ${showDesc(q)?`<p class="desc">${descOf(q)}</p>`:''}
   <div class="go"><button class="btn y" id="guess" disabled>${L('Land auf der Karte antippen','Pick a country on the map')}</button></div><div id="fb"></div>`;
   drawMap();initSV(svOf(q));
 }
