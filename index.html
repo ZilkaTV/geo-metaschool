@@ -170,7 +170,7 @@ circle.dot{fill:rgba(255,255,255,.55);stroke:#7a7a7a;stroke-width:1;vector-effec
 <section class="lexb" id="lex" hidden><div class="in"><button class="back" data-home="1">← Alle Themen</button><div id="lexin"></div></div></section>
 <script src="lib/d3.min.js"></script>
 <script src="lib/topojson.min.js"></script>
-<script src="boll.js?v=17"></script>
+<script src="boll.js?v=18"></script>
 <script src="spots.js?v=2"></script>
 <script src="sv.js"></script>
 <script>
@@ -694,18 +694,20 @@ const ALLQ=Q.slice();
 ALLQ.forEach(q=>{q.also=q.a.slice();if(q.a.length>1){q.sim=[...new Set(q.a.slice(1).concat(q.sim))];q.a=[q.a[0]]}});
 /* Sprache & Schrift steckt jetzt im Thema Schilder & Sprache (die Texte bleiben in den Erklärungen) */
 for(let i=Q.length-1;i>=0;i--)if(Q[i].c=='lang')Q.splice(i,1);
+const NOBOLL='MC PA PS NG MG PK CN RE CW BM AS MP VI UM'.split(' ');
 const VISC=['sign','lang','boll','pole','mark','plate'];
 const metasOf=(a,c)=>{const all=ALLQ.filter(x=>!x.gen&&(x.t||x.w)&&VISC.includes(x.c)&&x.also.includes(a));const li=x=>`<li><b>${CAT[x.c][0]}:</b> ${x.t||x.w}</li>`;
   const prim=c&&c!='road'&&c!='guess'?(c=='sign'?['sign','lang']:[c]):VISC;
   const p=[...new Set(all.filter(x=>prim.includes(x.c)).sort((x,y)=>prim.indexOf(x.c)-prim.indexOf(y.c)).map(li))],o=[...new Set(all.filter(x=>!prim.includes(x.c)).map(li))];
   const side=`<li><b>${L('Fahrseite','Driving side')}:</b> ${COV[a].side=='L'?L('Linksverkehr','Left-hand traffic'):L('Rechtsverkehr','Right-hand traffic')}</li>`;
+  if(!p.length&&c=='boll'&&NOBOLL.includes(a))p.push(`<li><b>${CAT.boll[0]}:</b> ${L('Kein typischer Poller. Hier stehen meist keine Leitpfosten am Straßenrand.','No typical bollard. There are usually no roadside posts here.')}</li>`);
   return `<ul>${p.join('')||`<li>${L(`Zu ${CAT[c]?CAT[c][0]:'diesem Thema'} habe ich für dieses Land noch keinen eigenen Hinweis.`,`There is no specific ${CAT[c]?CAT[c][0].toLowerCase():'topic'} hint for this country yet.`)}</li>`}${side}</ul>`+(o.length?`<details><summary>${L('Weitere Merkmale von ','More clues for ')}${nm(a)}</summary><ul>${o.join('')}</ul></details>`:'')};
 Q.forEach(q=>{if(q.gen)q.w=L(`Das war ${nm(q.a[0])}. Darauf kannst du im Bild achten:`,`That was ${nm(q.a[0])}. Look out for this in the picture:`)+(q.c=='boll'&&BOLLTX[q.a[0]]?`<ul><li><b>${CAT.boll[0]}:</b> ${L(...BOLLTX[q.a[0]])}</li></ul>`:metasOf(q.a[0],q.c));if(q.c=='road')q.w=L(`Das Bild stammt aus ${nm(q.a[0])}. Darauf kannst du im Bild achten:`,`This picture is from ${nm(q.a[0])}. Look out for this in the picture:`)+metasOf(q.a[0],'road')});
 for(let i=Q.length-1;i>=0;i--)if(!['flag','tld','boll'].includes(Q[i].c)&&!phOf(Q[i])&&!svOf(Q[i]))Q.splice(i,1);
 /* Poller: nur Orte, an denen ein Poller geprüft sichtbar ist (BOLLOK); allgemeine Orte ohne Poller fliegen raus */
-{const B=window.BOLLSV||{};Object.keys(B).forEach(k=>SVD['boll-'+k]=B[k]);for(let i=Q.length-1;i>=0;i--){const q=Q[i];if(q.c!='boll')continue;if(q.id.includes('~')){Q.splice(i,1);continue}if(q.gen&&ALLQ.some(x=>x.c=='boll'&&!x.gen&&x.a[0]!=q.a[0]&&x.also.includes(q.a[0]))){Q.splice(i,1);continue}if((!LIVE&&phOf(q))||(LIVE&&B[q.id.slice(5)]))continue;q.svOff=true;q.skq=true}}
+{const B=window.BOLLSV||{};Object.keys(B).forEach(k=>SVD['boll-'+k]=B[k]);for(let i=Q.length-1;i>=0;i--){const q=Q[i];if(q.c!='boll')continue;if(q.id.includes('~')){Q.splice(i,1);continue}if(q.gen){const tw=new Set();ALLQ.forEach(x=>{if(x.c=='boll'&&!x.gen&&x.also.length>1&&x.also.includes(q.a[0]))x.also.forEach(y=>y!=q.a[0]&&tw.add(y))});if(tw.size)q.twin=[...tw]}if((!LIVE&&phOf(q))||(LIVE&&B[q.id.slice(5)]))continue;q.svOff=true;q.skq=true}}
 /* Gibt es denselben Poller in mehreren Ländern, braucht das Bild einen zweiten, geprüften Hinweis (6. Feld in boll.js). Sonst kommt die Frage nicht ins Quiz. */
-{const B=window.BOLLSV||{};for(let i=Q.length-1;i>=0;i--){const q=Q[i];if(q.c!='boll'||q.gen||q.also.length<2)continue;const v=B[q.a[0]];if(!v||!v[5])Q.splice(i,1)}}
+{const B=window.BOLLSV||{};for(let i=Q.length-1;i>=0;i--){const q=Q[i];if(q.c!='boll'||q.gen||q.also.length<2)continue;const v=B[q.a[0]];if(v&&v[5])continue;q.twin=q.also.filter(y=>y!=q.a[0]);if(!v||q.svOff)Q.splice(i,1)}}
 /* Kennzeichen, Masten, Schilder, Markierungen: Fragen, die nur einen beliebigen Street-View-Ort zeigen, wandern nach „Land raten“. Ihre Texte bleiben im Lexikon. */
 {const P=window.SPOTS||{};for(const q of Q)if(!q.gen&&P[q.c+'-'+q.a[0]]&&['plate','pole','sign','mark'].includes(q.c)){SVD[q.id]=P[q.c+'-'+q.a[0]];q.spot=1;q.svOff=false}}
 var LEXX=[];for(let i=Q.length-1;i>=0;i--){const q=Q[i];if(!['plate','pole','sign','mark','place'].includes(q.c)||!svOf(q)||q.spot)continue;Q.splice(i,1);if(!q.gen)LEXX.push(q);const id=q.gen?q.id.replace(/^\w+-/,'guess-'):'guess-'+q.id;SVD[id]=SVD[q.id];Q.push({c:'guess',a:q.a.slice(),s:{},t:'',w:L(`Darauf kannst du im Bild achten:`,`Look out for this in the picture:`)+metasOf(q.a[0],'road'),sim:[],also:q.a.slice(),q:CAT.guess[1],gen:1,extra:1,id:id,ph:''})}
@@ -1028,7 +1030,7 @@ function whyNot(q,a,n){
 }
 function guess(){
   if(!S||S.done||S.pick===null)return;S.done=true;
-  const q=S.qs[S.i],a=S.pick,n=S.pickN,ok=q.a.includes(a);
+  const q=S.qs[S.i],a=S.pick,n=S.pickN,tw=!q.a.includes(a)&&(q.twin||[]).includes(a),ok=q.a.includes(a)||tw;
   const r=ST[q.id]||{n:0};r.n++;r.last=ok?1:0;ST[q.id]=r;save();
   if(!ok)S.wrong.push(q.id);
   const like=q.sim.filter(x=>!q.a.includes(x));
@@ -1036,7 +1038,8 @@ function guess(){
   $('mapbox').classList.add('done');bigMap(true);setTimeout(()=>zoomTo(ok?q.a:q.a.concat(a?[a]:[])),200);
   const others=q.a.filter(x=>x!=a);
   let h=`<div class="fb ${ok?'ok':'bad'}"><h3>${ok?L('Richtig!','Correct!'):L('Falsch.','Wrong.')}</h3>`;
-  if(ok)h+=`<p>${n} ${L('stimmt.','is right.')} ${q.w}</p>${others.length?`<p><span class="k" style="background:#2fb05c"></span>${L('Auch richtig wäre','Also correct')}: ${list(others)}.</p>`:''}`;
+  if(tw)h+=`<p>${L(`Zählt als richtig: ${n} hat denselben Poller. Dieser Ort liegt aber in <b>${nm(q.a[0])}</b>.`,`Counts as correct: ${n} has the same bollard. This spot is in <b>${nm(q.a[0])}</b>, though.`)} ${q.w}</p>`;
+  else if(ok)h+=`<p>${n} ${L('stimmt.','is right.')} ${q.w}</p>${others.length?`<p><span class="k" style="background:#2fb05c"></span>${L('Auch richtig wäre','Also correct')}: ${list(others)}.</p>`:''}`;
   else h+=`<p><span class="k" style="background:#2fb05c"></span>${L('Richtig ist','The answer is')} <b>${list(q.a)}</b>. ${q.w}</p><p><span class="k" style="background:#e2424f"></span><b>${L('Warum nicht','Why not')} ${n}?</b> ${like.includes(a)?L('Knapp daneben, '+n+' sieht ähnlich aus. ','Close: '+n+' looks similar. '):''}${whyNot(q,a,n)}</p>`;
   {const v=q.c=='boll'&&(window.BOLLSV||{})[q.a[0]];if(v&&v[5])h+=`<p><span class="k" style="background:#2fb05c"></span><b>${L('Zweiter Hinweis im Bild','Second clue in the picture')}:</b> ${T(v[5])}</p>`}
   {const cards=[cmpCard(cmpQ(q.c,q.a[0]),L('So sieht es in <b>'+nm(q.a[0])+'</b> aus','This is how it looks in <b>'+nm(q.a[0])+'</b>'),'ok')];if(!ok&&a)cards.push(cmpCard(cmpQ(q.c,a),L('So sieht es in <b>'+n+'</b> aus (dein Tipp)','This is how it looks in <b>'+n+'</b> (your guess)'),'bad'));like.filter(x=>x!=a).slice(0,2).forEach(x=>cards.push(cmpCard(cmpQ(q.c,x),L('Ähnlich: ','Similar: ')+'<b>'+nm(x)+'</b>','sim')));const cc=cards.filter(Boolean);if(cc.length&&!(cc.length==1&&ok))h+=`<div class="cmps">${cc.join('')}</div>`}
